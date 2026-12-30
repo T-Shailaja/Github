@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101820">
+  <title>Neon Run - Highway Racer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101820;
+      color: #f4f7fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 28px 16px;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(32, 99, 112, .32), transparent 55%),
+        #101820;
+    }
+
+    .game {
+      width: min(100%, 460px);
+      text-align: center;
+    }
+
+    .eyebrow {
+      margin: 0 0 5px;
+      color: #54e6d1;
+      font-size: .75rem;
+      font-weight: 800;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 9vw, 3rem);
+      line-height: 1;
+      letter-spacing: -.06em;
+    }
+
+    .subtitle {
+      margin: 10px 0 20px;
+      color: #a7b6c4;
+      font-size: .94rem;
+    }
+
+    .scorebar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 0 auto 10px;
+      padding: 0 4px;
+      color: #b7c5d0;
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .scorebar strong {
+      color: #fff;
+      font-size: 1.05rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .game-frame {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 18px;
+      background: #1b2b30;
+      box-shadow: 0 22px 65px rgba(0, 0, 0, .45), 0 0 35px rgba(84, 230, 209, .08);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      gap: 12px;
+      padding: 24px;
+      background: rgba(8, 17, 22, .72);
+      backdrop-filter: blur(5px);
+    }
+
+    .overlay[hidden] { display: none; }
+    .overlay h2 { margin: 0; font-size: 2rem; }
+    .overlay p { max-width: 260px; margin: 0 auto 4px; color: #c4d2da; line-height: 1.5; }
+
+    button {
+      min-height: 46px;
+      border: 0;
+      border-radius: 12px;
+      padding: 0 20px;
+      background: #54e6d1;
+      color: #092023;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform .15s ease, filter .15s ease;
+    }
+
+    button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .controls button {
+      width: 76px;
+      min-height: 48px;
+      border: 1px solid rgba(255,255,255,.13);
+      background: #202f38;
+      color: #f4f7fb;
+      font-size: 1.25rem;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .controls button:active { background: #2e4650; transform: scale(.96); }
+
+    .help {
+      margin: 13px 0 0;
+      color: #91a2ae;
+      font-size: .82rem;
+      line-height: 1.6;
+    }
+
+    .sensor-status { color: #54e6d1; }
+
+    @media (max-height: 760px) and (min-width: 500px) {
+      body { padding-top: 15px; padding-bottom: 15px; }
+      .subtitle { margin-bottom: 12px; }
+      canvas { max-height: 68vh; object-fit: contain; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <p class="eyebrow">Arcade driving</p>
+    <h1>NEON RUN</h1>
+    <p class="subtitle">Dodge traffic. Own the road.</p>
+
+    <div class="scorebar" aria-live="polite">
+      <span>Distance <strong id="score">0</strong></span>
+      <span>Best <strong id="best">0</strong></span>
+    </div>
+
+    <section class="game-frame" aria-label="Car racing game">
+      <canvas id="road" width="420" height="680" aria-label="Dodge the other cars and stay on the road"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="overlay-title">Ready?</h2>
+        <p id="overlay-copy">Steer around traffic for as long as you can. The road gets faster the farther you go.</p>
+        <button id="start-button" type="button">Start driving</button>
+      </div>
+    </section>
+
+    <div class="controls" aria-label="Touch steering controls">
+      <button id="left-button" type="button" aria-label="Steer left">←</button>
+      <button id="right-button" type="button" aria-label="Steer right">→</button>
+    </div>
+    <p class="help">Use <strong>← →</strong> or <strong>A / D</strong> to steer.<br>
+      <span class="sensor-status" id="sensor-status">On mobile, enable tilt steering for motion controls.</span>
+    </p>
+  </main>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("road");
+      const ctx = canvas.getContext("2d");
+      const scoreDisplay = document.getElementById("score");
+      const bestDisplay = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const overlayTitle = document.getElementById("overlay-title");
+      const overlayCopy = document.getElementById("overlay-copy");
+      const startButton = document.getElementById("start-button");
+      const sensorStatus = document.getElementById("sensor-status");
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const road = { left: 44, right: 376 };
+      const player = { x: W / 2, y: 548, width: 42, height: 72, steer: 0 };
+      const keys = new Set();
+      const trafficColors = ["#ff5b67", "#ffc857", "#9d8cff", "#55b8ff"];
+      let traffic = [];
+      let running = false;
+      let score = 0;
+      let best = Number(localStorage.getItem("neon-run-best") || 0);
+      let lastTime = 0;
+      let spawnTimer = 0;
+      let roadOffset = 0;
+      let tilt = 0;
+      let sensorEnabled = false;
+
+      bestDisplay.textContent = best;
+
+      function roundedRect(x, y, width, height, radius, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, width, height, radius);
+        ctx.fill();
+      }
+
+      function drawCar(x, y, width, height, color, isPlayer) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.shadowColor = isPlayer ? "rgba(84,230,209,.5)" : "rgba(0,0,0,.4)";
+        ctx.shadowBlur = isPlayer ? 16 : 8;
+        roundedRect(-width * .53, -height * .34, width * .18, height * .28, 4, "#11191e");
+        roundedRect(width * .35, -height * .34, width * .18, height * .28, 4, "#11191e");
+        roundedRect(-width * .53, height * .12, width * .18, height * .28, 4, "#11191e");
+        roundedRect(width * .35, height * .12, width * .18, height * .28, 4, "#11191e");
+        roundedRect(-width / 2, -height / 2, width, height, 11, color);
+        ctx.shadowBlur = 0;
+        roundedRect(-width * .34, -height * .25, width * .68, height * .32, 7, isPlayer ? "#c8fff7" : "#c5e5ed");
+        roundedRect(-width * .3, height * .12, width * .6, height * .19, 5, isPlayer ? "#137d7b" : "#243a42");
+        roundedRect(-width * .38, -height * .47, width * .22, 5, 2, "#fff5c2");
+        roundedRect(width * .16, -height * .47, width * .22, 5, 2, "#fff5c2");
+        ctx.restore();
+      }
+
+      function drawScene() {
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#18352e";
+        ctx.fillRect(0, 0, W, H);
+
+        for (let y = -40 + (roadOffset % 90); y < H; y += 90) {
+          ctx.fillStyle = "#27503c";
+          ctx.fillRect(12, y, 15, 34);
+          ctx.fillRect(W - 27, y + 34, 15, 34);
+          ctx.fillStyle = "#3e7451";
+          ctx.beginPath();
+          ctx.arc(19, y + 8, 12, 0, Math.PI * 2);
+          ctx.arc(W - 19, y + 42, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = "#343b43";
+        ctx.fillRect(road.left, 0, road.right - road.left, H);
+        ctx.fillStyle = "#e3d99d";
+        ctx.fillRect(road.left + 5, 0, 4, H);
+        ctx.fillRect(road.right - 9, 0, 4, H);
+        ctx.fillStyle = "rgba(255,255,255,.12)";
+        for (let y = -70 + (roadOffset % 100); y < H; y += 100) {
+          ctx.fillRect(road.left + 111, y, 4, 48);
+          ctx.fillRect(road.left + 221, y, 4, 48);
+        }
+
+        traffic.forEach(car => drawCar(car.x, car.y, 40, 68, car.color, false));
+        drawCar(player.x, player.y, player.width, player.height, "#54e6d1", true);
+      }
+
+      function spawnTraffic() {
+        const lanes = [road.left + 58, road.left + 166, road.left + 274];
+        const lane = lanes[Math.floor(Math.random() * lanes.length)];
+        traffic.push({
+          x: lane + (Math.random() * 22 - 11),
+          y: -55,
+          color: trafficColors[Math.floor(Math.random() * trafficColors.length)]
+        });
+      }
+
+      function endGame() {
+        running = false;
+        const finalScore = Math.floor(score);
+        if (finalScore > best) {
+          best = finalScore;
+          localStorage.setItem("neon-run-best", best);
+          bestDisplay.textContent = best;
+        }
+        overlayTitle.textContent = "Crash!";
+        overlayCopy.textContent = `You drove ${finalScore} meters. Ready for another run?`;
+        startButton.textContent = "Race again";
+        overlay.hidden = false;
+      }
+
+      function intersects(a, b) {
+        return Math.abs(a.x - b.x) < (a.width + 34) / 2 - 5 &&
+          Math.abs(a.y - b.y) < (a.height + 58) / 2 - 8;
+      }
+
+      function frame(time) {
+        if (!running) return;
+        const delta = Math.min((time - lastTime) / 1000 || 0, .04);
+        lastTime = time;
+        const speed = 300 + Math.min(score * 1.2, 260);
+        roadOffset += speed * delta;
+        spawnTimer += delta;
+        if (spawnTimer > Math.max(.48, 1.05 - score / 1800)) {
+          spawnTraffic();
+          spawnTimer = 0;
+        }
+
+        const keyboardSteer = (keys.has("ArrowRight") || keys.has("d") || keys.has("D") ? 1 : 0) -
+          (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") ? 1 : 0);
+        const steer = keyboardSteer || tilt;
+        player.x += steer * 310 * delta;
+        player.x = Math.max(road.left + player.width / 2 + 12, Math.min(road.right - player.width / 2 - 12, player.x));
+        player.steer = steer;
+
+        traffic = traffic.filter(car => car.y < H + 60);
+        traffic.forEach(car => {
+          car.y += speed * delta;
+          if (intersects(player, { ...car, width: 40, height: 68 })) {
+            endGame();
+          }
+        });
+
+        if (!running) {
+          drawScene();
+          return;
+        }
+        score += 12 * delta;
+        scoreDisplay.textContent = Math.floor(score);
+        drawScene();
+        requestAnimationFrame(frame);
+      }
+
+      function startGame() {
+        traffic = [];
+        score = 0;
+        spawnTimer = 0;
+        roadOffset = 0;
+        player.x = W / 2;
+        scoreDisplay.textContent = "0";
+        overlay.hidden = true;
+        running = true;
+        lastTime = performance.now();
+        requestAnimationFrame(frame);
+      }
+
+      async function enableTilt() {
+        if (!("DeviceOrientationEvent" in window)) {
+          sensorStatus.textContent = "Motion sensors are not available here; use the buttons or keys.";
+          return;
+        }
+        try {
+          if (typeof DeviceOrientationEvent.requestPermission === "function") {
+            const permission = await DeviceOrientationEvent.requestPermission();
+            if (permission !== "granted") {
+              sensorStatus.textContent = "Tilt permission was not granted; use the buttons or keys.";
+              return;
+            }
+          }
+          window.addEventListener("deviceorientation", event => {
+            if (event.gamma !== null) tilt = Math.max(-1, Math.min(1, event.gamma / 25));
+          });
+          sensorEnabled = true;
+          sensorStatus.textContent = "Tilt steering enabled — lean your phone left or right.";
+        } catch (error) {
+          sensorStatus.textContent = "Could not enable tilt; use the buttons or keys.";
+        }
+      }
+
+      function bindSteeringButton(button, direction) {
+        const press = event => {
+          event.preventDefault();
+          keys.add(direction);
+        };
+        const release = () => keys.delete(direction);
+        button.addEventListener("pointerdown", press);
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("pointerleave", release);
+      }
+
+      startButton.addEventListener("click", async () => {
+        if (!sensorEnabled && "DeviceOrientationEvent" in window) await enableTilt();
+        startGame();
+      });
+
+      bindSteeringButton(document.getElementById("left-button"), "ArrowLeft");
+      bindSteeringButton(document.getElementById("right-button"), "ArrowRight");
+      window.addEventListener("keydown", event => {
+        if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+        keys.add(event.key);
+        if (event.key === " " && !running) startGame();
+      });
+      window.addEventListener("keyup", event => keys.delete(event.key));
+      window.addEventListener("blur", () => keys.clear());
+
+      drawScene();
+    })();
+  </script>
+</body>
+</html>
